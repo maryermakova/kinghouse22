@@ -4,8 +4,20 @@
   if (!v) return;
   var mq = window.matchMedia('(min-width: 1100px)');
   v.muted = true; v.defaultMuted = true; v.playsInline = true;
+  var once = v.hasAttribute('data-once'); // «стройка»: играет 1 раз, потом картинка из макета
+  var media = v.parentNode;
+  function finish() {
+    if (v.dataset.done) return;
+    v.dataset.done = '1';
+    media.classList.add('is-final');
+  }
+  if (once) {
+    v.addEventListener('timeupdate', function () {
+      if (v.duration && v.duration - v.currentTime < 1.2) finish(); // смена начинается за 1,2 с до конца
+    });
+  }
   function kick() {
-    if (!v.dataset.loaded || !v.paused || document.hidden) return;
+    if (!v.dataset.loaded || !v.paused || document.hidden || v.ended || v.dataset.done) return;
     var p = v.play();
     if (p && p.catch) p.catch(function () {});
   }
@@ -22,12 +34,24 @@
   // запускаем снова при готовности, возврате на вкладку, любом действии пользователя и раз в 1,5 с
   v.addEventListener('canplay', kick);
   v.addEventListener('pause', function () { setTimeout(kick, 300); });
-  v.addEventListener('ended', function () { v.currentTime = 0; kick(); });
+  v.addEventListener('ended', function () {
+    if (once) { finish(); return; }
+    v.currentTime = 0; kick();
+  });
   document.addEventListener('visibilitychange', kick);
   ['pointermove', 'pointerdown', 'scroll', 'keydown', 'touchstart', 'wheel'].forEach(function (e) {
     window.addEventListener(e, kick, { passive: true });
   });
-  setInterval(kick, 1500);
+  // страховка повтора: если зацикленное видео «застряло» на последних кадрах — вернуть в начало
+  var lastT = -1;
+  setInterval(function () {
+    if (!once && v.dataset.loaded && !v.paused && v.duration &&
+        v.currentTime === lastT && v.currentTime > v.duration - 0.6) {
+      v.currentTime = 0; kick();
+    }
+    lastT = v.currentTime;
+    kick();
+  }, 1500);
 })();
 
 // Калькулятор — формула с текущего сайта:
